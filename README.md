@@ -1,255 +1,401 @@
 # Markerless 3D hand kinematics — analysis pipeline
 
-This directory contains the Python scripts that implement the analysis
-pipeline described in:
+This directory contains the public Python scripts supporting the revised
+PLOS ONE Lab Protocol manuscript:
 
-> [Author et al.] (2026). *Three-view synchronized smartphone workflow for
-> markerless 3D reconstruction of reach-and-grasp kinematics in post-stroke
-> hemiparesis*. **PLOS ONE** (Lab Protocol).
-> Protocol DOI: `dx.doi.org/10.17504/protocols.io.[to be assigned]`.
+> Tobishima H, et al. (2026). *Three-view synchronized smartphone workflow for
+> markerless three-dimensional reconstruction of reach-and-grasp kinematics in
+> post-stroke hemiparesis*. PLOS ONE (Lab Protocol).
 
-The scripts are designed to be run sequentially. They correspond to the
-twelve numbered steps of S1 Protocol; the Steps 1, 3, 4 are operator
-procedures (camera setup, participant preparation, recording) with no
-software. Steps 11–12 are implemented by database.py and icc.py.
+Current protocols.io record:
+https://dx.doi.org/10.17504/protocols.io.x54v9qxk1l3e/v1
 
-The scripts here cover the protocol steps that produce 3D coordinates,
-validation tables, and reliability outputs.
+The scripts correspond to the software-based steps of S1 Protocol. Steps 1,
+3, and 4 are operator procedures without software. The archive contains the
+public protocol scripts only; source videos and participant-identifying
+materials are not included.
 
-## File-to-step mapping
+The revised manuscript analyses 24 trials. Because the pilot study did not
+include an independent reference system, the outputs characterize internal
+geometric consistency, segment-length stability, frame retention, fallback
+behavior, missing-data continuity, and exploratory same-day repeatability.
+They do not establish criterion validity, anatomical landmark accuracy, or
+validity of derived joint kinematics.
 
-| Step | Script                                                  | Purpose                                                    |
-|-----:|---------------------------------------------------------|------------------------------------------------------------|
-|   2  | `calibration.py`                        | Three-camera stereo calibration from checkerboard videos   |
-|   5  | `video_to_csv.py`                          | Per-camera 2D hand-landmark extraction (MediaPipe Hands)   |
-|   6  | `time_sync.py`                                | Temporal sync by ray-distance minimisation                 |
-|   7  | `data_integration.py`       | 3D reconstruction (3-camera primary, 2-camera fallback)    |
-|   8  | `reprojection.py`                         | Reprojection-error validation + ±30 % sensitivity          |
-|   9  | `anatomical_check.py`                         | 14-segment anatomical-length consistency (Strict CV)       |
-|  10  | `single_anatomical_check.py`                  | Single-camera (monocular) baseline of 14-segment CV        |
-|  11  | `database.py`                                 | Append per-trial 14-segment means to the reliability DB    |
-|  12  | `icc.py`                                      | ICC(2,1), 95 % CI, SEM, MDC95 from the reliability DB      |
+## Files in this archive
+
+| File | Protocol step and purpose |
+|---|---|
+| `calibration.py` | Step 2: three-camera calibration using checkerboard videos |
+| `video_to_csv.py` | Step 5: per-camera 2D hand-landmark extraction with MediaPipe Hand Landmarker |
+| `time_sync.py` | Step 6: temporal synchronization by ray-distance minimization |
+| `data_integration.py` | Step 7: frame-level 3D reconstruction with three-camera primary selection and two-camera fallback |
+| `reprojection.py` | Step 8: post-reconstruction reprojection-disagreement analysis and working-distance sensitivity |
+| `anatomical_check.py` | Step 9: 14-segment length stability for Raw and Strict routes |
+| `single_anatomical_check.py` | Step 10: monocular relative-coordinate baseline for 14-segment CV |
+| `database.py` | Step 11: construction of the paired-trial repeatability database |
+| `icc.py` | Step 12: exploratory ICC(2,1), 95% CI, SEM, and MDC95 |
+| `protocol_io_public.txt` | Public text corresponding to the protocols.io procedure |
+| `requirements.txt` | Compatible Python dependency ranges |
+| `LICENSE` | MIT License for the source code and associated software documentation |
 
 ## Installation
 
-```bash
-# 1. Create a virtual environment (Python 3.11.x)
-python -m venv venv
-source venv/bin/activate          # on Windows: venv\Scripts\activate
+### 1. Create a virtual environment
 
-# 2. Install dependencies
-pip install -r requirements.txt
+```bash
+python3.13 -m venv .venv
+source .venv/bin/activate
 ```
 
-You also need to download the MediaPipe Hand Landmarker model:
+On Windows:
+
+```text
+.venv\Scripts\activate
+```
+
+### 2. Install dependencies
 
 ```bash
-curl -L -o hand_landmarker.task \
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+The revised analysis was rerun using the following exact environment:
+
+- Python 3.13.16
+- mediapipe 0.10.32
+- opencv-contrib-python-headless 4.12.0.88
+- numpy 2.5.3
+- pandas 3.0.5
+- scipy 1.18.1
+- pingouin 0.5.5
+
+The compatible package ranges are listed in `requirements.txt`.
+
+### Known incompatibilities
+
+- **OpenCV 5.0 is incompatible with `calibration.py`.** The checkerboard-corner
+  array shape differs from the shape expected by the released script. Use a
+  compatible OpenCV 4.12-series installation to reproduce the reported
+  analysis.
+- **pingouin 0.7 is incompatible with `icc.py`.** The ICC result-column names
+  differ from those expected by the released script. Use a compatible
+  pingouin 0.5-series installation.
+
+## MediaPipe model file
+
+Step 5 requires the MediaPipe Hand Landmarker model file:
+
+```text
+hand_landmarker.task
+```
+
+The pilot analysis used the `float16/1` model. Download it from the official
+MediaPipe model storage location:
+
+```bash
+curl -L \
+  -o hand_landmarker.task \
   https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
 ```
 
-## Recommended directory layout
+The model file is not redistributed in this archive and is not covered by the
+MIT License included with this repository.
 
-The scripts read inputs and write outputs to wherever the CLI flags point;
-they no longer assume any particular directory layout. The layout below is
-**only a recommendation** that pairs cleanly with S1 Protocol's file-naming
-convention.
+## Step 5 settings used for the pilot analysis
 
+The pilot dataset was processed with the following thresholds:
+
+```text
+--min-detection-confidence 0.3
+--min-presence-confidence 0.3
+--min-tracking-confidence 0.3
 ```
+
+Use these values to reproduce the reported pilot analysis. Changing the
+thresholds may alter landmark availability, camera-subset selection, frame
+retention, missing-data patterns, and downstream results.
+
+## Recommended working-directory layout
+
+The scripts accept paths through command-line arguments and do not require a
+fixed directory layout. The following structure is recommended:
+
+```text
 project/
-├── L01/                          # one folder per participant
+├── P1/
 │   ├── calibration/
 │   │   ├── camera_a.MOV
 │   │   ├── camera_b.MOV
 │   │   ├── camera_c.MOV
-│   │   └── stereo_camera_data_synced.npz   # produced by Step 2
-│   ├── affected/
-│   │   └── bottle/
-│   │       └── set1/
-│   │           ├── IMG_0001.MOV            # camera A
-│   │           ├── IMG_0002.MOV            # camera B
-│   │           ├── IMG_0003.MOV            # camera C
-│   │           ├── IMG_0001_landmarks_v2.csv  # produced by Step 5
-│   │           ├── IMG_0002_landmarks_v2.csv  # produced by Step 5
-│   │           ├── IMG_0003_landmarks_v2.csv  # produced by Step 5
-│   │           ├── Unfiltered_Raw.csv         # produced by Step 7
-│   │           ├── Unfiltered_Strict.csv
-│   │           ├── Raw.csv
-│   │           ├── Strict.csv
-│   │           ├── Valid_Frame_Rate.csv
-│   │           ├── Reprojection_Analysis_Report.txt    # Step 8
-│   │           ├── Anatomical_Comparison_Report.csv    # Step 9
-│   │           └── Single_Anatomical_Report.csv        # Step 10
-│   └── unaffected/...
-└── L02/...
+│   │   └── calibration.npz
+│   ├── paretic/
+│   │   ├── bottle/
+│   │   │   ├── set1/
+│   │   │   └── set2/
+│   │   └── ball/
+│   │       ├── set1/
+│   │       └── set2/
+│   └── non_paretic/
+│       ├── bottle/
+│       └── ball/
+├── P2/
+├── P3/
+└── ICC_Database_14Pairs.csv
 ```
 
-## Running the pipeline (one trial)
+Source videos are not part of the public archive because they contain
+potentially identifiable participant information.
 
-The example below uses placeholder paths under `/path/to/project/L01/...`.
-Replace with your own paths.
+## Example workflow for one trial
+
+Replace the placeholder paths and synchronization offsets with the values for
+the trial being processed.
 
 ```bash
-TRIAL=/path/to/project/L01/affected/bottle/set1
-CALIB=/path/to/project/L01/calibration/stereo_camera_data_synced.npz
+TRIAL=/path/to/project/P1/paretic/bottle/set1
+CALIB=/path/to/project/P1/calibration/calibration.npz
 MODEL=/path/to/hand_landmarker.task
-
-# Step 2 — calibration (run once per participant)
-python calibration.py \
-  --video-a "$TRIAL/../../../calibration/camera_a.MOV" \
-  --video-b "$TRIAL/../../../calibration/camera_b.MOV" \
-  --video-c "$TRIAL/../../../calibration/camera_c.MOV" \
-  --output  "$CALIB"
-
-# Step 5 — 2D landmark extraction (one call per camera)
-for V in "$TRIAL"/IMG_*.MOV; do
-  python video_to_csv.py --video "$V" --model "$MODEL"
-done
-
-# Step 6 — temporal synchronisation
-# Note: the script prints SYNC_TIME_A/B/C; copy them into the next call.
-python time_sync.py \
-  --csv-a "$TRIAL/IMG_0001_landmarks_v2.csv" \
-  --csv-b "$TRIAL/IMG_0002_landmarks_v2.csv" \
-  --csv-c "$TRIAL/IMG_0003_landmarks_v2.csv" \
-  --calib "$CALIB"
-
-# Step 7 — 3D reconstruction (three-camera primary + two-camera fallback)
-python data_integration.py \
-  --csv-a   "$TRIAL/IMG_0001_landmarks_v2.csv" \
-  --csv-b   "$TRIAL/IMG_0002_landmarks_v2.csv" \
-  --csv-c   "$TRIAL/IMG_0003_landmarks_v2.csv" \
-  --calib   "$CALIB" \
-  --sync-a  0.00000 \
-  --sync-b  0.16701 \
-  --sync-c  0.23188
-
-# Step 8 — reprojection error (Route A, Unfiltered_Raw)
-python reprojection.py \
-  --csv-3d  "$TRIAL/Unfiltered_Raw.csv" \
-  --csv-a   "$TRIAL/IMG_0001_landmarks_v2.csv" \
-  --csv-b   "$TRIAL/IMG_0002_landmarks_v2.csv" \
-  --csv-c   "$TRIAL/IMG_0003_landmarks_v2.csv" \
-  --calib   "$CALIB" \
-  --sync-a  0.00000 --sync-b 0.16701 --sync-c 0.23188
-
-# Step 9 — anatomical 14-segment consistency
-python anatomical_check.py \
-  --csv-raw    "$TRIAL/Unfiltered_Raw.csv" \
-  --csv-strict "$TRIAL/Unfiltered_Strict.csv"
-
-# Step 10 — monocular baseline (run separately for each camera)
-python single_anatomical_check.py \
-  --csv-single "$TRIAL/IMG_0001_landmarks_v2.csv"
-python single_anatomical_check.py \
-  --csv-single "$TRIAL/IMG_0002_landmarks_v2.csv"
-python single_anatomical_check.py \
-  --csv-single "$TRIAL/IMG_0003_landmarks_v2.csv"
-
-# Step 11 — append trial-wise 14-segment means to the reliability database
-# (run once per (subject, condition) pair, with Trial 1 and Trial 2 paths)
-DB=/path/to/project/ICC_Database_14Pairs.csv
-python database.py \
-  --subject-id  L01 \
-  --condition   Paretic_Bottle \
-  --trial1      "$TRIAL/Strict.csv" \
-  --trial2      "/path/to/project/L01/affected/bottle/set2/Strict.csv" \
-  --db-path     "$DB"
-
-# Step 12 — compute ICC, SEM, MDC95 from the database
-# Default: per-condition output (one ICC per (Condition, Segment))
-python icc.py \
-  --db-path "$DB" \
-  --output  /path/to/project/Reliability_Results_PerCondition.csv
-
-# To reproduce the manuscript Table 2 (pooled across conditions, taking the
-# first occurrence of any case-collision so that uppercase PARETIC_Bottle
-# duplicates are excluded):
-python icc.py \
-  --db-path "$DB" \
-  --output  /path/to/project/Reliability_Results_Table2.csv \
-  --pool-conditions \
-  --on-duplicates first
 ```
 
-## Algorithmic note: hierarchical 3-camera + 2-camera selection
+### Step 2 — camera calibration
 
-`data_integration.py` implements the
-hierarchical selection rule described in the manuscript Methods:
+Run once per recording session after fixing the camera arrangement.
+
+```bash
+python calibration.py \
+  --video-a /path/to/calibration/camera_a.MOV \
+  --video-b /path/to/calibration/camera_b.MOV \
+  --video-c /path/to/calibration/camera_c.MOV \
+  --output "$CALIB"
+```
+
+The revised protocol specifies the following calibration acceptance criteria:
+
+- at least 30 simultaneous checkerboard frames;
+- intrinsic calibration RMS no greater than 2.5 pixels; and
+- stereo calibration RMS no greater than 3.0 pixels at 1080p.
+
+### Step 5 — 2D landmark extraction
+
+Run once for each camera video.
+
+```bash
+python video_to_csv.py \
+  --video "$TRIAL/camera_a.MOV" \
+  --model "$MODEL" \
+  --output "$TRIAL/camera_a_landmarks.csv" \
+  --min-detection-confidence 0.3 \
+  --min-presence-confidence 0.3 \
+  --min-tracking-confidence 0.3
+```
+
+Repeat for Cameras B and C.
+
+### Step 6 — temporal synchronization
+
+```bash
+python time_sync.py \
+  --csv-a "$TRIAL/camera_a_landmarks.csv" \
+  --csv-b "$TRIAL/camera_b_landmarks.csv" \
+  --csv-c "$TRIAL/camera_c_landmarks.csv" \
+  --calib "$CALIB"
+```
+
+The script reports `SYNC_TIME_A`, `SYNC_TIME_B`, and `SYNC_TIME_C`. Supply
+those values to Steps 7 and 8.
+
+### Step 7 — 3D reconstruction
+
+```bash
+python data_integration.py \
+  --csv-a "$TRIAL/camera_a_landmarks.csv" \
+  --csv-b "$TRIAL/camera_b_landmarks.csv" \
+  --csv-c "$TRIAL/camera_c_landmarks.csv" \
+  --calib "$CALIB" \
+  --sync-a 0.00000 \
+  --sync-b <SYNC_TIME_B> \
+  --sync-c <SYNC_TIME_C>
+```
+
+### Step 8 — reprojection disagreement
+
+```bash
+python reprojection.py \
+  --csv-3d "$TRIAL/Unfiltered_Raw.csv" \
+  --csv-a "$TRIAL/camera_a_landmarks.csv" \
+  --csv-b "$TRIAL/camera_b_landmarks.csv" \
+  --csv-c "$TRIAL/camera_c_landmarks.csv" \
+  --calib "$CALIB" \
+  --sync-a 0.00000 \
+  --sync-b <SYNC_TIME_B> \
+  --sync-c <SYNC_TIME_C>
+```
+
+### Step 9 — segment-length stability
+
+```bash
+python anatomical_check.py \
+  --csv-raw "$TRIAL/Unfiltered_Raw.csv" \
+  --csv-strict "$TRIAL/Unfiltered_Strict.csv"
+```
+
+### Step 10 — monocular relative-coordinate baselines
+
+Run separately for Cameras A, B, and C.
+
+```bash
+python single_anatomical_check.py \
+  --csv-single "$TRIAL/camera_a_landmarks.csv" \
+  --output "$TRIAL/Single_Anatomical_Report_A.csv"
+```
+
+### Steps 11–12 — exploratory repeatability
+
+```bash
+DB=/path/to/project/ICC_Database_14Pairs.csv
+
+python database.py \
+  --subject-id P1 \
+  --condition Paretic_Bottle \
+  --trial1 /path/to/set1/Strict.csv \
+  --trial2 /path/to/set2/Strict.csv \
+  --db-path "$DB"
+
+python icc.py \
+  --db-path "$DB" \
+  --output /path/to/Reliability_Results_PerCondition.csv
+
+python icc.py \
+  --db-path "$DB" \
+  --output /path/to/Reliability_Results_Pooled.csv \
+  --pool-conditions
+```
+
+The pooled exploratory analysis contains 12 participant-condition units nested
+within three independent participants. The 12 units must not be interpreted as
+12 independent participants.
+
+## Hierarchical camera-subset selection
+
+`data_integration.py` applies frame-level camera-subset selection. Eligible
+three-camera reconstruction is preferred. If the ABC candidate is ineligible,
+the eligible two-camera candidate with the lowest reprojection error is used.
+The implementation prioritizes camera count and then error:
 
 ```python
-# from select_best_combination():
-valid_candidates.sort(key=lambda x: (-x['n'], x['err']))
+valid_candidates.sort(key=lambda x: (-x["n"], x["err"]))
 ```
 
-The primary sort key (`-n`, descending) ensures that the three-camera (ABC)
-candidate is adopted whenever it satisfies both the anatomical-length and
-reprojection-error constraints. Only when ABC fails the constraint screen
-does the algorithm fall back to the two-camera combination (AB, AC, or BC)
-with the lowest reprojection error among those satisfying the same two
-constraints. Frames for which no eligible combination exists are flagged
-as *rescue* frames.
+If no candidate passes the gates but at least one candidate can be calculated,
+the sample is classified as a rescue sample. The Raw route retains the
+calculable candidate with the lowest reprojection error, whereas the Strict
+route assigns missing values. If no candidate can be calculated, both routes
+contain missing values.
 
-This rule is the algorithmic core of the protocol; do not change the sort
-key without also updating the manuscript Methods, the Limitations section
-(circular-validation paragraph), the protocol Step 7-5/7-6, and Figure 2.
+Do not alter the selection rule without updating the manuscript Methods and
+Limitations, S1 Protocol, the relevant supporting tables, and Fig 2.
 
-## Output language
+## Missing-data and filtering sequence
 
-The public scripts use English filenames, docstrings, comments, and log messages.
-Internal Japanese handoff notes were removed from this release copy.
+For zero-phase filtering, missing values are handled in this order:
 
-## Publication-oriented changes
+1. temporarily interpolate the missing data required for filtering;
+2. apply the Butterworth filter using `filtfilt`; and
+3. restore the original missing positions in the Strict output.
 
-The release version preserves the analysis workflow while making the code
-portable for public reuse:
+The 6.0-Hz filter is used for the Route-B kinematic and repeatability outputs.
+The 2.0-Hz filter is applied once to the Route-A outputs for segment-length
+stability and the monocular comparison. The two filters are not cascaded on
+the same signal.
 
-1. **Hard-coded paths removed.** All inputs and outputs are passed via
-   `argparse` flags; no script contains a personally-identifiable path.
-2. **`exit()` replaced with `RuntimeError` / `FileNotFoundError`** so that
-   callers and unit tests can handle errors programmatically.
-3. **English-only public code.** Console output, comments, and docstrings are
-   in English.
-4. **Environment auto-switching removed.** Users are expected to manage the
-   environment via the provided `requirements.txt`.
-5. **Comments explicitly flag the algorithmic core** (the hierarchical
-   selection sort key in Step 7) so that downstream users do not silently
-   change the rule.
-6. **`mm_per_px` rationale is documented** in both Step 7 (where the
-   working-distance `baseline × 2.0` assumption is first applied) and
-   Step 8 (where the same value is propagated into the sensitivity
-   analysis with the ±30 % envelope).
-7. **The Step-9 vs Step-10 filter strategy is documented inline**:
-   the 6.0 Hz filter is applied only in Route B of Step 7; the 2.0 Hz
-   filter is applied only once in Step 9 / Step 10 directly to the
-   Route-A Unfiltered output. The two filters are never cascaded on the
-   same signal.
+## Revised analysis and publication outputs
 
-## Reproducing the validation tables
+The revised manuscript values were generated with a separate rerun workflow
+maintained by the study team. The rerun sequence was:
 
-Combining the outputs of these scripts across all 25 pilot trials
-reproduces the two main tables of the manuscript:
+```text
+run_participant.py
+→ aggregate.py
+→ sensitivity.py / undistort_variant.py / reproj_pinhole.py
+→ run_icc.py
+→ summarize.py
+→ results/summary.json
+```
 
-- **Table 1** (14-segment mean CV by reconstruction condition) is built
-  from `anatomical_check.py` (three-camera-primary Strict CV)
-  and `single_anatomical_check.py` (per-camera monocular CV).
-- **Table 2** (segment-wise ICC, SEM, MDC95) is built from the
-  `database.py` and `icc.py` scripts (Steps 11–12), which consume
-  `Strict.csv` from this pipeline.
+`results/summary.json` was used by the manuscript-, response-, supporting-
+information-, dataset-, and figure-generation scripts. Those rerun and
+document-generation scripts are not contained in this public protocol-script
+archive. The public archive should therefore not be described as containing
+`analysis_rerun/` or `summary.json` unless those files are added before
+publication.
 
-The reprojection-error number (`4.9 ± 0.9 mm`) reported in the abstract
-is the mean across the 25 trials of the value printed by
-`reprojection.py`.
+## Revised findings and implementation disclosures
 
-## Citation
+The revised manuscript reports that:
 
-If you use these scripts, please cite both the protocol article and
-MediaPipe Hands:
+- three-view reconstruction had approximately 30% lower segment-length CV
+  than the average monocular condition, but did not have lower CV than the
+  post hoc best-performing monocular view (`P = 0.16`);
+- selected two-camera candidates had a reprojection error of 4.4 mm, whereas
+  rejected ABC candidates had an error of 21.7 mm, illustrating the optimistic
+  selection effect;
+- the two oblique-camera devices changed camera positions in Session 2, and
+  one Session 2 recording used an ultra-wide lens; and
+- the previously described nonlinear least-squares refinement was removed
+  because it was not implemented in the released code.
 
-> Zhang F, Bazarevsky V, Vakunov A, Tkachenka A, Sung G, Chang CL, et al.
-> *MediaPipe Hands: on-device real-time hand tracking.*
-> arXiv:2006.10214 [cs.CV]. 2020.
+The monocular comparison is a relative-coordinate segment-stability baseline,
+not a metric monocular reconstruction or an estimate of anatomical accuracy.
 
-> [Author et al.] (2026). *Three-view synchronized smartphone workflow
-> for markerless 3D reconstruction of reach-and-grasp kinematics in
-> post-stroke hemiparesis.* PLOS ONE (Lab Protocol).
+Do not reuse superseded claims from the original submission, including the old
+25-trial summary, the former 4.9 +/- 0.9 mm abstract value, the claim that
+three-view reconstruction outperformed the post hoc best monocular view, or
+the nonexistent nonlinear-refinement step.
+
+## Output language and portability
+
+The public scripts use English filenames, comments, docstrings, and log
+messages. Inputs and outputs are supplied through command-line flags. The
+public files should not contain participant-identifying absolute paths or
+automatic environment switching.
+
+## Data and privacy
+
+This archive contains public protocol scripts only. Source videos, audio,
+participant-linkage files, and other potentially identifying materials are not
+included.
+
+## License
+
+The source code and associated software documentation are licensed under the
+MIT License. See `LICENSE`.
+
+The MediaPipe model is not covered by this archive's MIT License and is not
+redistributed in the archive.
+
+## Related records and citation
+
+- Previous Zenodo record: https://doi.org/10.5281/zenodo.20021226
+- Updated version-specific Zenodo DOI: 10.5281/zenodo.23335838
+- Current protocols.io record:
+  https://dx.doi.org/10.17504/protocols.io.x54v9qxk1l3e/v1
+
+If protocols.io version 2 is published before the Zenodo update, add the
+version-2 DOI here. Otherwise, retain the current v1 DOI and update the
+protocol citation at proof stage, as stated in the response letter.
+
+For reproducibility, cite the version-specific Zenodo DOI used for the revised
+submission. Replace the Zenodo placeholder before publishing this README and
+before resubmission.
+
+Suggested software citation, pending the new Zenodo version:
+
+> Tobishima H. Markerless 3D hand kinematics analysis pipeline. Zenodo. 2026.
+> doi: 10.5281/zenodo.23335838.
+
+Please also cite MediaPipe Hands:
+
+> Zhang F, Bazarevsky V, Vakunov A, Tkachenka A, Sung G, Chang C-L, et al.
+> MediaPipe Hands: on-device real-time hand tracking. arXiv:2006.10214. 2020.

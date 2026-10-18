@@ -1,14 +1,26 @@
-# Python dependencies for the analysis pipeline
-# Tested with Python 3.11.x
+# Python dependencies for the public analysis pipeline
+# Compatible ranges for the released scripts
+#
+# Exact environment used for the revised 24-trial analysis:
+# Python 3.13.16; mediapipe 0.10.32;
+# opencv-contrib-python-headless 4.12.0.88; numpy 2.5.3;
+# pandas 3.0.5; scipy 1.18.1; pingouin 0.5.5
 #
 # Install with:
-#   python -m venv venv
-#   source venv/bin/activate      # Windows: venv\Scripts\activate
-#   pip install -r requirements.txt
+#   python3.13 -m venv .venv
+#   source .venv/bin/activate      # Windows: .venv\Scripts\activate
+#   python -m pip install --upgrade pip
+#   python -m pip install -r requirements.txt
+#
+# Known incompatibilities:
+# - OpenCV 5.0 is incompatible with calibration.py because the checkerboard-
+#   corner array shape differs from that expected by the released script.
+# - pingouin 0.7 is incompatible with icc.py because the ICC output column
+#   names differ from those expected by the released script.
 
-numpy>=1.24,<2.0
-pandas>=2.0,<3.0
+numpy>=1.24,<3.0
+pandas>=2.0,<4.0
 scipy>=1.11,<2.0
-opencv-python>=4.8,<5.0
+opencv-contrib-python-headless>=4.8,<5.0
 mediapipe>=0.10,<0.11
 pingouin>=0.5,<0.6
